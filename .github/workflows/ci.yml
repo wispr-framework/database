@@ -38,13 +38,19 @@ jobs:
       - name: Start MySQL and PostgreSQL
         if: matrix.services == true
         run: |
-          sudo systemctl start mysql
-          sudo systemctl start postgresql
-          sudo -u postgres psql -c "CREATE ROLE wispr LOGIN PASSWORD 'wispr'"
-          sudo -u postgres createdb -O wispr wispr_test
-          mysql -e "CREATE DATABASE wispr_test"
-          mysql -e "CREATE USER 'wispr'@'localhost' IDENTIFIED BY 'wispr'"
-          mysql -e "GRANT ALL ON wispr_test.* TO 'wispr'@'localhost'"
+          sudo service mysql start || true
+          sudo service postgresql start || true
+
+          sudo -u postgres psql -c "CREATE ROLE wispr LOGIN PASSWORD 'wispr'" || true
+          sudo -u postgres createdb -O wispr wispr_test || true
+
+          # On GitHub's runners the MySQL root account is a socket login, so the
+          # commands go through sudo rather than a password.
+          sudo mysql -e "CREATE DATABASE IF NOT EXISTS wispr_test"
+          sudo mysql -e "CREATE USER IF NOT EXISTS 'wispr'@'localhost' IDENTIFIED BY 'wispr'"
+          sudo mysql -e "CREATE USER IF NOT EXISTS 'wispr'@'127.0.0.1' IDENTIFIED BY 'wispr'"
+          sudo mysql -e "GRANT ALL ON wispr_test.* TO 'wispr'@'localhost'"
+          sudo mysql -e "GRANT ALL ON wispr_test.* TO 'wispr'@'127.0.0.1'"
 
       - name: Suites against real servers
         if: matrix.services == true
