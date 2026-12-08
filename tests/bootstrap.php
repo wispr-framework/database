@@ -8,7 +8,7 @@ declare(strict_types=1);
  * install does, minus composer.
  */
 
-require dirname(__DIR__, 3) . '/apps/example/tests/Harness.php';
+require __DIR__ . '/Harness.php';
 
 spl_autoload_register(static function (string $class): void {
     $prefix = 'Wispr\\Database\\';
