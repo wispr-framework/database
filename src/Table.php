@@ -40,6 +40,24 @@ final class Table
         return $this->add($name, 'string', $length);
     }
 
+    /**
+     * A UUID in its canonical 36-character form.
+     *
+     * A binary(16) column would be smaller, but every query, log line and
+     * support request would then need a conversion to be readable. The 20 bytes
+     * are worth it.
+     */
+    public function uuid(string $name): self
+    {
+        return $this->add($name, 'uuid', 36);
+    }
+
+    /** A ULID: 26 Crockford base32 characters, sortable by creation time. */
+    public function ulid(string $name): self
+    {
+        return $this->add($name, 'ulid', 26);
+    }
+
     public function text(string $name): self
     {
         return $this->add($name, 'text');
@@ -188,6 +206,11 @@ final class Table
                 'pgsql' => 'BOOLEAN',
                 default => 'INTEGER',
             },
+            'uuid' => match ($driver) {
+                'pgsql' => 'UUID',
+                default => 'CHAR(36)',
+            },
+            'ulid' => 'CHAR(26)',
             'timestamp' => match ($driver) {
                 'mysql' => 'DATETIME',
                 'pgsql' => 'TIMESTAMP',
