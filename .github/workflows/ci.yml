@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: sqlite
+            services: false
+          - name: mysql
+            services: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.6'
+          coverage: none
+          extensions: pdo_sqlite, pdo_mysql, pdo_pgsql
+
+      - name: Suites without a server
+        if: matrix.services == false
+        run: |
+          php tests/connection.php
+          php tests/query.php
+          php tests/schema.php
+          php tests/migrator.php
+          php tests/security.php
+          php tests/ids.php
+          php tests/drivers.php
+
+      - name: Start MySQL and PostgreSQL
+        if: matrix.services == true
+        run: |
+          sudo systemctl start mysql
+          sudo systemctl start postgresql
+          sudo -u postgres psql -c "CREATE ROLE wispr LOGIN PASSWORD 'wispr'"
+          sudo -u postgres createdb -O wispr wispr_test
+          mysql -e "CREATE DATABASE wispr_test"
+          mysql -e "CREATE USER 'wispr'@'localhost' IDENTIFIED BY 'wispr'"
+          mysql -e "GRANT ALL ON wispr_test.* TO 'wispr'@'localhost'"
+
+      - name: Suites against real servers
+        if: matrix.services == true
+        env:
+          WISPR_TEST_MYSQL_DSN: 'mysql:host=127.0.0.1;dbname=wispr_test;charset=utf8mb4'
+          WISPR_TEST_MYSQL_USER: wispr
+          WISPR_TEST_MYSQL_PASSWORD: wispr
+          WISPR_TEST_PGSQL_DSN: 'pgsql:host=127.0.0.1;dbname=wispr_test'
+          WISPR_TEST_PGSQL_USER: wispr
+          WISPR_TEST_PGSQL_PASSWORD: wispr
+        run: php tests/drivers.php
