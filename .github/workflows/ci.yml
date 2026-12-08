@@ -7,14 +7,40 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: sqlite
-            services: false
-          - name: mysql
-            services: true
+
+    # Containers, not the runner's preinstalled services: a root login through
+    # the socket differs between images, and nobody wants to debug that in a
+    # matrix that exists to test something else.
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wispr_test
+          MYSQL_USER: wispr
+          MYSQL_PASSWORD: wispr
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: wispr
+          POSTGRES_PASSWORD: wispr
+          POSTGRES_DB: wispr_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd=pg_isready
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
     steps:
       - uses: actions/checkout@v4
 
@@ -25,7 +51,6 @@ jobs:
           extensions: pdo_sqlite, pdo_mysql, pdo_pgsql
 
       - name: Suites without a server
-        if: matrix.services == false
         run: |
           php tests/connection.php
           php tests/query.php
@@ -33,32 +58,13 @@ jobs:
           php tests/migrator.php
           php tests/security.php
           php tests/ids.php
-          php tests/drivers.php
 
-      - name: Start MySQL and PostgreSQL
-        if: matrix.services == true
-        run: |
-          sudo service mysql start || true
-          sudo service postgresql start || true
-
-          sudo -u postgres psql -c "CREATE ROLE wispr LOGIN PASSWORD 'wispr'" || true
-          sudo -u postgres createdb -O wispr wispr_test || true
-
-          # On GitHub's runners the MySQL root account is a socket login, so the
-          # commands go through sudo rather than a password.
-          sudo mysql -e "CREATE DATABASE IF NOT EXISTS wispr_test"
-          sudo mysql -e "CREATE USER IF NOT EXISTS 'wispr'@'localhost' IDENTIFIED BY 'wispr'"
-          sudo mysql -e "CREATE USER IF NOT EXISTS 'wispr'@'127.0.0.1' IDENTIFIED BY 'wispr'"
-          sudo mysql -e "GRANT ALL ON wispr_test.* TO 'wispr'@'localhost'"
-          sudo mysql -e "GRANT ALL ON wispr_test.* TO 'wispr'@'127.0.0.1'"
-
-      - name: Suites against real servers
-        if: matrix.services == true
+      - name: The same battery on three engines
         env:
-          WISPR_TEST_MYSQL_DSN: 'mysql:host=127.0.0.1;dbname=wispr_test;charset=utf8mb4'
+          WISPR_TEST_MYSQL_DSN: 'mysql:host=127.0.0.1;port=3306;dbname=wispr_test;charset=utf8mb4'
           WISPR_TEST_MYSQL_USER: wispr
           WISPR_TEST_MYSQL_PASSWORD: wispr
-          WISPR_TEST_PGSQL_DSN: 'pgsql:host=127.0.0.1;dbname=wispr_test'
+          WISPR_TEST_PGSQL_DSN: 'pgsql:host=127.0.0.1;port=5432;dbname=wispr_test'
           WISPR_TEST_PGSQL_USER: wispr
           WISPR_TEST_PGSQL_PASSWORD: wispr
         run: php tests/drivers.php
