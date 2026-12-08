@@ -1,0 +1,14 @@
+{
+    "name": "wispr/database",
+    "description": "Zero-dependency PDO connections, a bound-value query builder, a schema builder and a migrator for Wispr.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.6"
+    },
+    "autoload": {
+        "psr-4": {
+            "Wispr\\Database\\": "src/"
+        }
+    }
+}
