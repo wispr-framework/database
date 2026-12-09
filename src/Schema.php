@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Wispr\Database;
 
 /**
- * Creates and inspects tables. There is no alter-table grammar in v1: a table
- * change is a migration that creates the new shape, not a builder with a hundred
- * driver-specific branches.
+ * Creates, alters and inspects tables.
+ *
+ * The alteration grammar is deliberately three operations — add a column, drop a
+ * column, add an index — because those are the three that mean the same thing on
+ * SQLite, MySQL and PostgreSQL. Renames, type changes and constraint juggling are
+ * driver-specific, and pretending otherwise is how a migration works on one
+ * engine and fails on the next.
  */
 final class Schema
 {
@@ -24,6 +28,19 @@ final class Schema
         $definition($definitionTable);
 
         foreach ($definitionTable->toSql() as $sql) {
+            $this->connection->pdo()->exec($sql);
+        }
+    }
+
+    /**
+     * @param callable(AlterTable): void $definition declares the changes
+     */
+    public function alter(string $table, callable $definition): void
+    {
+        $alterTable = new AlterTable($this->connection, $table);
+        $definition($alterTable);
+
+        foreach ($alterTable->toSql() as $sql) {
             $this->connection->pdo()->exec($sql);
         }
     }

@@ -187,69 +187,7 @@ final class Table
      */
     private function columnSql(array $column): string
     {
-        $driver = $this->connection->driver();
-
-        if ($column['type'] === 'id') {
-            return match ($driver) {
-                'mysql' => 'BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY',
-                'pgsql' => 'BIGSERIAL PRIMARY KEY',
-                default => 'INTEGER PRIMARY KEY AUTOINCREMENT',
-            };
-        }
-
-        $type = match ($column['type']) {
-            'string' => 'VARCHAR(' . $column['length'] . ')',
-            'text' => 'TEXT',
-            'integer' => 'INTEGER',
-            'boolean' => match ($driver) {
-                'mysql' => 'TINYINT(1)',
-                'pgsql' => 'BOOLEAN',
-                default => 'INTEGER',
-            },
-            'uuid' => match ($driver) {
-                'pgsql' => 'UUID',
-                default => 'CHAR(36)',
-            },
-            'ulid' => 'CHAR(26)',
-            'timestamp' => match ($driver) {
-                'mysql' => 'DATETIME',
-                'pgsql' => 'TIMESTAMP',
-                default => 'TEXT',
-            },
-            default => throw new \LogicException('Unreachable column type: ' . $column['type']),
-        };
-
-        $sql = $type . ($column['nullable'] ? ' NULL' : ' NOT NULL');
-
-        if ($column['hasDefault']) {
-            $sql .= ' DEFAULT ' . $this->defaultSql($column['default'], $driver);
-        }
-
-        return $sql;
-    }
-
-    private function defaultSql(string|int|float|bool|null $value, string $driver): string
-    {
-        if ($value === null) {
-            return 'NULL';
-        }
-
-        if (is_bool($value)) {
-            // PostgreSQL refuses an integer default on a boolean column.
-            return $driver === 'pgsql' ? ($value ? 'TRUE' : 'FALSE') : ($value ? '1' : '0');
-        }
-
-        if (is_int($value) || is_float($value)) {
-            return (string) $value;
-        }
-
-        $quoted = $this->connection->pdo()->quote($value);
-
-        if ($quoted === false) {
-            throw new \RuntimeException('The database driver cannot quote this default value.');
-        }
-
-        return $quoted;
+        return ColumnSql::definition($this->connection, $column);
     }
 
     private function lastIndex(): int
@@ -289,15 +227,11 @@ final class Table
      *
      * @param list<string> $columns
      */
+    /**
+     * @param list<string> $columns
+     */
     private function indexName(array $columns, bool $unique): string
     {
-        $suffix = $unique ? '_unique' : '_index';
-        $name = $this->name . '_' . implode('_', $columns) . $suffix;
-
-        if (strlen($name) <= 60) {
-            return $name;
-        }
-
-        return substr($this->name, 0, 32) . '_' . substr(hash('sha256', $name), 0, 16) . $suffix;
+        return ColumnSql::indexName($this->name, $columns, $unique);
     }
 }
